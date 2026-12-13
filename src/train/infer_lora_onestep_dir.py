@@ -12,7 +12,7 @@ from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tola import difftsr_root, load_base, one_step_options  # noqa: E402
+from tola import backbone_root, load_base, one_step_options  # noqa: E402
 
 
 class TextImages(Dataset):
@@ -53,7 +53,7 @@ def restore(model, options, loader, output: Path):
     output.mkdir(parents=True, exist_ok=True)
     for names, images in loader:
         # The one-step path predicts the tokens directly from the input.
-        restored = model.DiffTSR_one_step_tensor(
+        restored = model.restore_one_step(
             images.to(model.device, non_blocking=True).float(),
             **one_step_options(options),
         )
@@ -81,10 +81,10 @@ def main():
         parser.error(f"Missing local checkpoint: {args.checkpoint}. Train TOLA first or specify another file.")
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     try:
-        difftsr_root()
+        backbone_root()
     except (FileNotFoundError, RuntimeError) as exc:
         parser.error(str(exc))
-    for key in ("difftsr_ckpt", "transocr_ckpt"):
+    for key in ("backbone_ckpt", "transocr_ckpt"):
         if not Path(config["paths"][key]).is_file():
             parser.error(f"Missing {key}: {config['paths'][key]}")
     if not torch.cuda.is_available():

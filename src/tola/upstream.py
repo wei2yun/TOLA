@@ -1,4 +1,4 @@
-"""Locate the pinned DiffTSR checkout without installing or modifying it."""
+"""Locate and verify the backbone repository."""
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -9,10 +9,10 @@ REVISION = "f9839633f5dbcd7cd80ed0a7609edd6ff5d3b5f5"
 
 
 @lru_cache(maxsize=1)
-def difftsr_root() -> Path:
-    path = os.environ.get("DIFFTSR_ROOT", "").strip()
+def backbone_root() -> Path:
+    path = os.environ.get("BACKBONE_ROOT", "").strip()
     if not path:
-        raise RuntimeError("Set DIFFTSR_ROOT to the DiffTSR checkout. See README.md.")
+        raise RuntimeError("Set BACKBONE_ROOT to the backbone repository. See README.md.")
     root = Path(path).expanduser().resolve()
     if not (root / "model/DiffTSR_config.yaml").is_file():
         raise FileNotFoundError(f"Missing model/DiffTSR_config.yaml under {root}")
@@ -21,8 +21,8 @@ def difftsr_root() -> Path:
         head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
         changes = subprocess.check_output([*git, "diff", "--name-only", "HEAD", "--", "model", "train"])
     except (OSError, subprocess.CalledProcessError) as exc:
-        raise RuntimeError(f"Cannot verify DiffTSR at {root}. Use a Git checkout.") from exc
+        raise RuntimeError(f"Cannot verify the backbone repository at {root}. Use a Git checkout.") from exc
     if head != REVISION or changes:
-        raise RuntimeError(f"Use a clean DiffTSR checkout at {REVISION}. See README.md.")
+        raise RuntimeError(f"Use a clean backbone checkout at {REVISION}. See README.md.")
     sys.path.insert(0, str(root))
     return root

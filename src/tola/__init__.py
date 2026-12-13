@@ -1,11 +1,11 @@
 """Shared model setup for TOLA training and inference."""
 import yaml
 
-from .upstream import difftsr_root
+from .upstream import backbone_root
 
 
 def model_params(paths: dict) -> dict:
-    root = difftsr_root()
+    root = backbone_root()
     config = root / "model/DiffTSR_config.yaml"
     params = yaml.safe_load(config.read_text(encoding="utf-8"))["model"]["params"]
     prediction = params["Text_Prediction_config"]
@@ -19,10 +19,10 @@ def model_params(paths: dict) -> dict:
 
 def load_base(paths: dict):
     params = model_params(paths)
-    from .pipeline import DiffTSR_pipline
+    from .pipeline import TOLAPipeline
 
-    model = DiffTSR_pipline(**params)
-    model.load_model(paths["difftsr_ckpt"])
+    model = TOLAPipeline(**params)
+    model.load_model(paths["backbone_ckpt"])
     return model
 
 

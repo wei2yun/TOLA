@@ -1,15 +1,15 @@
-"""TOLA one-step restoration on the external DiffTSR backbone."""
+"""Restore text images in one diffusion step with LoRA and LRC."""
 
 # Adapted from YuzheZhang-1999/DiffTSR. See third_party/DiffTSR/LICENSE.
 import torch
 import torch.nn as nn
 
-from model.DiffTSR import DiffTSR_pipline as DiffTSRBase
+from model.DiffTSR import DiffTSR_pipline as BasePipeline
 from model.IDM.modules.diffusionmodules.util import extract_into_tensor
 
 from .lora import (
-    collect_osediff_vae_encoder_lora_targets,
-    collect_osediff_unet_lora_targets,
+    collect_vae_encoder_lora_targets,
+    collect_unet_lora_targets,
     inject_lora_by_name,
     load_lora_state_dict,
     lora_state_dict,
@@ -189,8 +189,8 @@ def _normalize_lrc_checkpoint(checkpoint):
         cfg["lrc"] = cfg.pop(name)
 
 
-class DiffTSR_pipline(DiffTSRBase):
-    """Reuse DiffTSR initialization, diffusion schedules and forward noising."""
+class TOLAPipeline(BasePipeline):
+    """One-step restoration with LoRA and latent residual correction."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -228,11 +228,11 @@ class DiffTSR_pipline(DiffTSRBase):
             dropout=0.0,
             include_conv=True,
             train_input_conv=True):
-        """Add OSEDiff-style LoRA adapters inside the official IDM-Unet."""
+        """Add LoRA adapters to the image diffusion U-Net."""
 
         alpha = rank if alpha is None else alpha
         self._freeze_backbone()
-        enc, dec, others = collect_osediff_unet_lora_targets(self.IDM_Unet)
+        enc, dec, others = collect_unet_lora_targets(self.IDM_Unet)
         target_names = enc + dec + others
         injected = inject_lora_by_name(
             self.IDM_Unet,
@@ -279,11 +279,11 @@ class DiffTSR_pipline(DiffTSRBase):
             alpha=None,
             dropout=0.0,
             include_conv=True):
-        """Add OSEDiff-style LoRA adapters to VAE encoder and quant_conv."""
+        """Add LoRA adapters to the VAE encoder and quantization convolution."""
 
         alpha = rank if alpha is None else alpha
         self.VAE_model.requires_grad_(False)
-        targets = collect_osediff_vae_encoder_lora_targets(self.VAE_model)
+        targets = collect_vae_encoder_lora_targets(self.VAE_model)
         injected = inject_lora_by_name(
             self.VAE_model,
             targets,
@@ -464,7 +464,7 @@ class DiffTSR_pipline(DiffTSRBase):
         image_condition = mom.Unet(image_latents, timesteps=t, context=context)
         return image_condition, _text_context(mom, c_t, alpha)
 
-    def DiffTSR_one_step_tensor(
+    def restore_one_step(
             self,
             lq_image,
             c_t=None,
@@ -483,8 +483,9 @@ class DiffTSR_pipline(DiffTSRBase):
             return_intermediate=False):
         """Run Algorithm 1 with one IDM prediction and optional latent correction."""
 
-        if start_mode not in ["osediff_control", "official_qsample", "direct_residual"]:
-            raise ValueError("start_mode must be osediff_control, official_qsample, or direct_residual")
+        start_modes = ("osediff_control", "official_qsample", "direct_residual")
+        if start_mode not in start_modes:
+            raise ValueError(f"start_mode must be one of {', '.join(start_modes)}")
         if latent_scale_mode not in ["training_scaled", "official_infer"]:
             raise ValueError("latent_scale_mode must be training_scaled or official_infer")
         if text_condition_mode not in ["mom", "zero", "direct_token"]:

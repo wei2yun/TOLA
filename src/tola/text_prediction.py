@@ -1,4 +1,4 @@
-"""Per-token confidence for DiffTSR's TransOCR predictions."""
+"""Recognize text in images and return per-token confidence scores."""
 # Adapted from YuzheZhang-1999/DiffTSR. See third_party/DiffTSR/LICENSE.
 import torch
 import torch.nn.functional as F
@@ -6,7 +6,7 @@ import zhconv
 from torch import nn
 
 from model.IDM.utils.alphabets import alphabet as IDM_alphabet
-from model.TDM.models.text_prediction import Text_Prediction as DiffTSRTextPrediction
+from model.TDM.models.text_prediction import Text_Prediction as BaseTextPrediction
 from model.TDM.models.transocr import Transformer
 from model.TDM.utils.util import get_alphabet, tensor2str
 
@@ -24,7 +24,7 @@ def load_transocr(alphabet_path, ckpt_path):
     return model.eval(), alphabet
 
 
-class Text_Prediction(DiffTSRTextPrediction):
+class Text_Prediction(BaseTextPrediction):
     def __init__(self, *, alphabet_path, ckpt_path, imgH=32, imgW=256):
         # Use one recognizer per torchrun process in place of upstream DataParallel.
         nn.Module.__init__(self)
@@ -39,7 +39,7 @@ class Text_Prediction(DiffTSRTextPrediction):
 
     @torch.no_grad()
     def predict_with_confidence(self, input_image):
-        """Return DiffTSR token IDs and greedy probabilities, zeroing padding."""
+        """Return token IDs and confidence scores, with zero scores for padding."""
         image = F.interpolate(input_image, size=(self.imgH, self.imgW))
         batch = image.shape[0]
         prefix = torch.zeros(batch, 1, dtype=torch.long, device=image.device)
@@ -53,7 +53,7 @@ class Text_Prediction(DiffTSRTextPrediction):
             scores[:, step] = confidence
             prefix = torch.cat((prefix, token[:, None]), dim=1)
 
-        # DiffTSR's decoding window counts START as the first of 24 slots.
+        # The 24-token decoding window includes the START token.
         end = len(self.alphabet) - 1
         labels = torch.empty(batch, self.max_length, dtype=torch.long)
         for i, tokens in enumerate(prefix[:, 1:self.max_length].tolist()):

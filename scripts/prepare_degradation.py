@@ -1,4 +1,4 @@
-"""Prepare the two DiffTSR training modules locally without modifying DiffTSR."""
+"""Prepare the training dataset and degradation modules."""
 
 import hashlib
 import sys
@@ -6,13 +6,13 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
-from tola.upstream import difftsr_root  # noqa: E402
+from tola.upstream import backbone_root  # noqa: E402
 
 
 def read_source(path: Path, sha256: str) -> str:
     text = path.read_text(encoding="utf-8")
     if hashlib.sha256(text.encode()).hexdigest() != sha256:
-        raise SystemExit(f"Unexpected source in {path}. Check the pinned DiffTSR checkout.")
+        raise SystemExit(f"Unexpected source in {path}. Check the required backbone revision.")
     return text
 
 
@@ -29,7 +29,7 @@ def write_local(name: str, source: str) -> None:
 
 def main() -> None:
     try:
-        root = difftsr_root() / "train" / "dataset"
+        root = backbone_root() / "train" / "dataset"
     except (FileNotFoundError, RuntimeError) as exc:
         raise SystemExit(str(exc)) from exc
     degradation = read_source(
@@ -67,7 +67,7 @@ def main() -> None:
 
     write_local("_degradation.py", degradation)
     write_local("dataset.py", dataset)
-    print("DiffTSR training data modules are ready.")
+    print("Training data modules are ready.")
 
 
 if __name__ == "__main__":

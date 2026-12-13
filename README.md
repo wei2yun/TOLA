@@ -27,16 +27,16 @@ Use Linux with an NVIDIA GPU, Git and Python 3.10 to 3.12. Run all commands from
 <details>
 <summary>Existing backbone checkout or custom CUDA build</summary>
 
-If your local checkout is clean and matches the revision below, skip the first three commands and export its absolute path as `DIFFTSR_ROOT`.
+If your local checkout is clean and matches the revision below, skip the first three commands and export its absolute path as `BACKBONE_ROOT`.
 
 For a specific CUDA build, activate the virtual environment and use the [PyTorch installation guide](https://pytorch.org/get-started/locally/) to install matching versions of PyTorch and torchvision before the remaining dependencies.
 
 </details>
 
 ```bash
-git clone https://github.com/YuzheZhang-1999/DiffTSR.git ../DiffTSR
-git -C ../DiffTSR checkout --detach f9839633f5dbcd7cd80ed0a7609edd6ff5d3b5f5
-export DIFFTSR_ROOT="$(cd ../DiffTSR && pwd)"
+git clone https://github.com/YuzheZhang-1999/DiffTSR.git ../backbone
+git -C ../backbone checkout --detach f9839633f5dbcd7cd80ed0a7609edd6ff5d3b5f5
+export BACKBONE_ROOT="$(cd ../backbone && pwd)"
 
 python3 -m venv .venv
 source .venv/bin/activate
@@ -44,7 +44,7 @@ python -m pip install -r requirement.txt
 python -c "import torch; assert torch.cuda.is_available()"
 ```
 
-Set `DIFFTSR_ROOT` again in each new shell. Training and inference both verify the backbone revision and load the backbone, model configuration, TransOCR and vocabularies from that checkout.
+Set `BACKBONE_ROOT` again in each new shell. Training and inference both verify the backbone revision and load the backbone, model configuration, TransOCR and vocabularies from that checkout.
 
 **Base weights.** Place the two checkpoints at `pretrained/DiffTSR.ckpt` and `pretrained/transocr.pth`, or update their paths in `configs/tola_train.yaml`.
 

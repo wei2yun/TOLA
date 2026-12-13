@@ -1,4 +1,4 @@
-"""Character-level supervision for reconstructed text images."""
+"""Compute OCR cross-entropy loss using a frozen text recognizer."""
 # Adapted from YuzheZhang-1999/DiffTSR. See third_party/DiffTSR/LICENSE.
 import torch.nn.functional as F
 from torch import nn

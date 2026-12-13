@@ -1,7 +1,7 @@
 seed: null  # Set an integer to repeat the same split and training setup.
 
 paths:
-  difftsr_ckpt: pretrained/DiffTSR.ckpt
+  backbone_ckpt: pretrained/DiffTSR.ckpt
   transocr_ckpt: pretrained/transocr.pth
 
 data:

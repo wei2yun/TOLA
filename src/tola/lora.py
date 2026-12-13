@@ -12,7 +12,7 @@ import torch
 import torch.nn as nn
 
 
-OSEDIFF_LORA_PATTERNS = (
+UNET_LORA_PATTERNS = (
     "to_k",
     "to_q",
     "to_v",
@@ -29,7 +29,7 @@ OSEDIFF_LORA_PATTERNS = (
     "ff.net.0.proj",
 )
 
-OSEDIFF_VAE_ENCODER_LORA_PATTERNS = (
+VAE_ENCODER_LORA_PATTERNS = (
     "conv1",
     "conv2",
     "conv_in",
@@ -105,9 +105,9 @@ class LoRAConv2d(nn.Module):
         return self.base(x) + self.lora_up(self.lora_down(self.dropout(x))) * self.scaling
 
 
-def collect_osediff_unet_lora_targets(
+def collect_unet_lora_targets(
     unet: nn.Module,
-    patterns: Iterable[str] = OSEDIFF_LORA_PATTERNS,
+    patterns: Iterable[str] = UNET_LORA_PATTERNS,
 ) -> tuple[list[str], list[str], list[str]]:
     """Collect the IDM layers selected for LoRA adaptation."""
 
@@ -132,9 +132,9 @@ def collect_osediff_unet_lora_targets(
     return encoder, decoder, others
 
 
-def collect_osediff_vae_encoder_lora_targets(
+def collect_vae_encoder_lora_targets(
     vae: nn.Module,
-    patterns: Iterable[str] = OSEDIFF_VAE_ENCODER_LORA_PATTERNS,
+    patterns: Iterable[str] = VAE_ENCODER_LORA_PATTERNS,
 ) -> list[str]:
     """Collect the VAE encoder layers selected for LoRA adaptation."""
 

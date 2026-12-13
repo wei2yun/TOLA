@@ -22,7 +22,7 @@ from torch.utils.data import DataLoader, random_split
 from torch.utils.data.distributed import DistributedSampler
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tola import difftsr_root, load_base, one_step_options  # noqa: E402
+from tola import backbone_root, load_base, one_step_options  # noqa: E402
 
 
 def load_config(path: Path) -> dict:
@@ -167,7 +167,7 @@ def save_vis(batch, sr: torch.Tensor, out_dir: Path, tag: str, max_items: int = 
         canvas.save(out_dir / f"{tag}_{i:02d}.png")
 
 
-def load_difftsr_model(cfg: dict):
+def load_tola_model(cfg: dict):
     model = load_base(cfg["paths"])
     lora_cfg = cfg["lora"]
     if bool(lora_cfg.get("idm_enabled", True)):
@@ -203,11 +203,11 @@ def load_difftsr_model(cfg: dict):
 
 
 def build_dataset(cfg: dict):
-    difftsr_root()
-    from tola.dataset import DiffTSR_Training_Dataset
+    backbone_root()
+    from tola.dataset import DiffTSR_Training_Dataset as TrainingDataset
 
     data = cfg["data"]
-    dataset = DiffTSR_Training_Dataset(
+    dataset = TrainingDataset(
         FudanVI_lmdb_folder=data["hq_lmdb"],
         hq_image_list_txt=data["index_txt"],
         max_text_length=int(data.get("max_text_length", 24)),
@@ -242,7 +242,7 @@ def restore_batch(model, batch, lr, train_cfg, text_source=None):
     tokens = None
     if source == "hr" and options["text_condition_mode"] != "zero":
         tokens = batch["text_label"].to(model.device).long()
-    return model.DiffTSR_one_step_tensor(lr, c_t=tokens, **options, return_intermediate=True)
+    return model.restore_one_step(lr, c_t=tokens, **options, return_intermediate=True)
 
 
 @torch.no_grad()
@@ -379,7 +379,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        difftsr_root()
+        backbone_root()
     except (FileNotFoundError, RuntimeError) as exc:
         parser.error(str(exc))
     source = Path(__file__).resolve().parents[1] / "tola"
@@ -411,7 +411,7 @@ def main() -> None:
     if distributed:
         dist.barrier()
 
-    model = load_difftsr_model(cfg)
+    model = load_tola_model(cfg)
     model.set_IDM_lora_train()
     main_print(
         is_main,
@@ -500,7 +500,7 @@ def main() -> None:
             loss_weight=1.0,
             imgH=int(train_cfg.get("transocr_img_h", 32)),
             imgW=int(train_cfg.get("transocr_img_w", 256)),
-            alphabet_path=str(difftsr_root() / "model/TDM/utils/benchmark.txt"),
+            alphabet_path=str(backbone_root() / "model/TDM/utils/benchmark.txt"),
             ckpt_path=cfg["paths"]["transocr_ckpt"],
         ).to(model.device).eval()
         ocr_loss.requires_grad_(False)
