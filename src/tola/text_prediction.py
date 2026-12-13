@@ -1,5 +1,5 @@
 """Recognize text in images and return per-token confidence scores."""
-# Adapted from YuzheZhang-1999/DiffTSR. See third_party/DiffTSR/LICENSE.
+
 import torch
 import torch.nn.functional as F
 import zhconv

@@ -1,6 +1,5 @@
 """Restore text images in one diffusion step with LoRA and LRC."""
 
-# Adapted from YuzheZhang-1999/DiffTSR. See third_party/DiffTSR/LICENSE.
 import torch
 import torch.nn as nn
 

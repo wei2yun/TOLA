@@ -103,5 +103,3 @@ TOLA builds on [DiffTSR](https://github.com/YuzheZhang-1999/DiffTSR). The adapte
 ## License
 
 TOLA's original code is licensed under the [MIT License](LICENSE).
-Code adapted from DiffTSR remains under the
-[Apache License 2.0](third_party/DiffTSR/LICENSE).
