@@ -42,7 +42,7 @@ def load_model(config: dict, checkpoint_path: Path):
     options = dict(config["train"])
     options.update(checkpoint.get("cfg", {}).get("train", {}))
     for module in (model.IDM_Unet, model.TDM_Decoder, model.MoM_module,
-                   model.VAE_model, model.Text_Prediction, getattr(model, "Latent_Residual_Refiner", None)):
+                   model.VAE_model, model.Text_Prediction, getattr(model, "lrc", None)):
         if module is not None:
             module.eval().requires_grad_(False)
     return model, options

@@ -50,7 +50,7 @@ class RRDB(nn.Module):
         return x + out * self.residual_scale
 
 
-class LatentResidualRefinementBlock(nn.Module):
+class LatentResidualCorrection(nn.Module):
     """Latent residual correction block.
 
     Given the low-resolution latent and the coarse residual, predict
@@ -96,8 +96,8 @@ class PlainResidualBlock(nn.Module):
         return x + self.conv2(self.act(self.conv1(x))) * self.residual_scale
 
 
-class ParameterMatchedResidualRefinementBlock(nn.Module):
-    """Plain residual control with approximately the same parameters as LRRB."""
+class ParameterMatchedResidualCorrection(nn.Module):
+    """Plain residual control with approximately the same parameters as LRC."""
 
     def __init__(
             self,
@@ -156,6 +156,37 @@ def _text_context(mom, tokens, confidence, *, direct=False):
         x = torch.cat((memory, x), dim=1)
     x, _ = wrapper.attn_layers(x, return_hiddens=True)
     return wrapper.norm(x)[:, num_memory:]
+
+
+def _normalize_lrc_checkpoint(checkpoint):
+    """Identify older LRC checkpoints by their module settings and weight layout."""
+    if "state_dict_LRC" in checkpoint:
+        return
+    candidates = []
+    for key, state in checkpoint.items():
+        if not key.startswith("state_dict_") or key in {"state_dict_IDM_Unet", "state_dict_VAE"}:
+            continue
+        name = key.removeprefix("state_dict_").lower()
+        fields = ("block_type", "latent_channels", "num_rrdb")
+        has_settings = all(f"{name}_{field}" in checkpoint for field in fields)
+        has_weights = isinstance(state, dict) and {"conv_in.weight", "conv_out.weight"}.issubset(state)
+        if has_settings and (has_weights or (not state and not checkpoint.get(f"{name}_enabled"))):
+            candidates.append((key, name))
+        elif has_settings or has_weights:
+            raise ValueError("Incomplete LRC checkpoint. Use the full training checkpoint.")
+    if not candidates:
+        return
+    if len(candidates) > 1:
+        raise ValueError("Ambiguous LRC checkpoint layout")
+    key, name = candidates[0]
+    checkpoint["state_dict_LRC"] = checkpoint.pop(key)
+    for mapping in (checkpoint, checkpoint.get("metrics") or {}):
+        for key in list(mapping):
+            if key.startswith(name + "_"):
+                mapping["lrc" + key[len(name):]] = mapping.pop(key)
+    cfg = checkpoint.get("cfg") or {}
+    if name in cfg:
+        cfg["lrc"] = cfg.pop(name)
 
 
 class DiffTSR_pipline(DiffTSRBase):
@@ -277,9 +308,9 @@ class DiffTSR_pipline(DiffTSRBase):
             mark_only_lora_and_extra_trainable(self.VAE_model)
         else:
             self.VAE_model.eval()
-        if hasattr(self, "Latent_Residual_Refiner"):
-            self.Latent_Residual_Refiner.train()
-            self.Latent_Residual_Refiner.requires_grad_(True)
+        if hasattr(self, "lrc"):
+            self.lrc.train()
+            self.lrc.requires_grad_(True)
         self.TDM_Decoder.eval()
         self.MoM_module.eval()
         self.Text_Prediction.eval()
@@ -291,11 +322,11 @@ class DiffTSR_pipline(DiffTSRBase):
         modules = [self.IDM_Unet]
         if hasattr(self, "VAE_lora_injected_modules"):
             modules.append(self.VAE_model)
-        if hasattr(self, "Latent_Residual_Refiner"):
-            modules.append(self.Latent_Residual_Refiner)
+        if hasattr(self, "lrc"):
+            modules.append(self.lrc)
         return [p for module in modules for p in module.parameters() if p.requires_grad]
 
-    def enable_latent_residual_refiner(
+    def enable_lrc(
             self,
             latent_channels=3,
             hidden_channels=32,
@@ -309,7 +340,7 @@ class DiffTSR_pipline(DiffTSRBase):
 
         block_type = str(block_type).lower()
         if block_type == "rrdb":
-            self.Latent_Residual_Refiner = LatentResidualRefinementBlock(
+            self.lrc = LatentResidualCorrection(
                 latent_channels=int(latent_channels),
                 hidden_channels=int(hidden_channels),
                 growth_channels=int(growth_channels),
@@ -318,7 +349,7 @@ class DiffTSR_pipline(DiffTSRBase):
                 zero_init=bool(zero_init),
             ).to(self.device)
         elif block_type == "plain_residual":
-            self.Latent_Residual_Refiner = ParameterMatchedResidualRefinementBlock(
+            self.lrc = ParameterMatchedResidualCorrection(
                 latent_channels=int(latent_channels),
                 hidden_channels=int(hidden_channels),
                 num_blocks=int(num_plain_blocks),
@@ -326,30 +357,30 @@ class DiffTSR_pipline(DiffTSRBase):
                 zero_init=bool(zero_init),
             ).to(self.device)
         else:
-            raise ValueError("lrrb block_type must be rrdb or plain_residual")
-        self.Latent_Residual_Refiner.requires_grad_(True)
-        self.lrrb_block_type = block_type
-        self.lrrb_latent_channels = int(latent_channels)
-        self.lrrb_hidden_channels = int(hidden_channels)
-        self.lrrb_growth_channels = int(growth_channels)
-        self.lrrb_num_rrdb = int(num_rrdb)
-        self.lrrb_num_plain_blocks = int(num_plain_blocks)
-        self.lrrb_residual_scale = float(residual_scale)
-        self.lrrb_trainable_params = sum(
-            p.numel() for p in self.Latent_Residual_Refiner.parameters() if p.requires_grad
+            raise ValueError("lrc block_type must be rrdb or plain_residual")
+        self.lrc.requires_grad_(True)
+        self.lrc_block_type = block_type
+        self.lrc_latent_channels = int(latent_channels)
+        self.lrc_hidden_channels = int(hidden_channels)
+        self.lrc_growth_channels = int(growth_channels)
+        self.lrc_num_rrdb = int(num_rrdb)
+        self.lrc_num_plain_blocks = int(num_plain_blocks)
+        self.lrc_residual_scale = float(residual_scale)
+        self.lrc_trainable_params = sum(
+            p.numel() for p in self.lrc.parameters() if p.requires_grad
         )
-        return self.Latent_Residual_Refiner
+        return self.lrc
 
-    def LRRB_state_dict(self):
-        if not hasattr(self, "Latent_Residual_Refiner"):
+    def LRC_state_dict(self):
+        if not hasattr(self, "lrc"):
             return {}
-        return self.Latent_Residual_Refiner.state_dict()
+        return self.lrc.state_dict()
 
-    def load_LRRB_state_dict(self, state_dict, strict=True):
+    def load_LRC_state_dict(self, state_dict, strict=True):
         if state_dict:
-            if not hasattr(self, "Latent_Residual_Refiner"):
-                self.enable_latent_residual_refiner(zero_init=False)
-            self.Latent_Residual_Refiner.load_state_dict(state_dict, strict=strict)
+            if not hasattr(self, "lrc"):
+                self.enable_lrc(zero_init=False)
+            self.lrc.load_state_dict(state_dict, strict=strict)
 
     def IDM_lora_state_dict(self):
         if not getattr(self, "IDM_lora_enabled", True):
@@ -369,6 +400,7 @@ class DiffTSR_pipline(DiffTSRBase):
 
     def load_IDM_lora_checkpoint(self, path, map_location=None):
         checkpoint = torch.load(path, map_location=map_location or self.device)
+        _normalize_lrc_checkpoint(checkpoint)
         if not hasattr(self, "IDM_lora_injected_modules"):
             self.disable_IDM_lora()
             if checkpoint.get("idm_lora_enabled", True):
@@ -402,19 +434,19 @@ class DiffTSR_pipline(DiffTSRBase):
                 self.VAE_lora_alpha = alpha_vae
                 self.VAE_lora_trainable_params = sum(p.numel() for p in self.VAE_model.parameters() if p.requires_grad)
             load_lora_state_dict(self.VAE_model, checkpoint["state_dict_VAE"])
-        if checkpoint.get("state_dict_LRRB"):
-            if not hasattr(self, "Latent_Residual_Refiner"):
-                self.enable_latent_residual_refiner(
-                    latent_channels=int(checkpoint.get("lrrb_latent_channels") or 3),
-                    hidden_channels=int(checkpoint.get("lrrb_hidden_channels") or 32),
-                    growth_channels=int(checkpoint.get("lrrb_growth_channels") or 16),
-                    num_rrdb=int(checkpoint.get("lrrb_num_rrdb") or 1),
-                    block_type=str(checkpoint.get("lrrb_block_type") or "rrdb"),
-                    num_plain_blocks=int(checkpoint.get("lrrb_num_plain_blocks") or 11),
-                    residual_scale=float(checkpoint.get("lrrb_residual_scale") or 0.2),
+        if checkpoint.get("state_dict_LRC"):
+            if not hasattr(self, "lrc"):
+                self.enable_lrc(
+                    latent_channels=int(checkpoint.get("lrc_latent_channels") or 3),
+                    hidden_channels=int(checkpoint.get("lrc_hidden_channels") or 32),
+                    growth_channels=int(checkpoint.get("lrc_growth_channels") or 16),
+                    num_rrdb=int(checkpoint.get("lrc_num_rrdb") or 1),
+                    block_type=str(checkpoint.get("lrc_block_type") or "rrdb"),
+                    num_plain_blocks=int(checkpoint.get("lrc_num_plain_blocks") or 11),
+                    residual_scale=float(checkpoint.get("lrc_residual_scale") or 0.2),
                     zero_init=False,
                 )
-            self.load_LRRB_state_dict(checkpoint["state_dict_LRRB"])
+            self.load_LRC_state_dict(checkpoint["state_dict_LRC"])
         return checkpoint
 
     def IDM_predict_start_from_noise(self, x_t, t, noise):
@@ -530,13 +562,13 @@ class DiffTSR_pipline(DiffTSRBase):
         else:
             # Recover the coarse clean latent from the noise prediction.
             z_0 = self.IDM_predict_start_from_noise(z_t, t=t, noise=eps)
-        lrrb_delta = None
-        lrrb_residual = None
-        if hasattr(self, "Latent_Residual_Refiner"):
+        lrc_delta = None
+        lrc_residual = None
+        if hasattr(self, "lrc"):
             # Correct the LR-to-clean residual before decoding.
-            lrrb_residual = z_LR - z_0
-            lrrb_delta = self.Latent_Residual_Refiner(z_LR, lrrb_residual)
-            z_0 = z_LR - (lrrb_residual + lrrb_delta)
+            lrc_residual = z_LR - z_0
+            lrc_delta = self.lrc(z_LR, lrc_residual)
+            z_0 = z_LR - (lrc_residual + lrc_delta)
         # Decode the corrected latent.
         img = self.VAE_model.decode(1. / self.scale_factor * z_0)
         img = torch.clamp(img, 0., 1.)
@@ -546,8 +578,8 @@ class DiffTSR_pipline(DiffTSRBase):
                 "image": img,
                 "z0": z_0,
                 "eps": eps,
-                "lrrb_delta": lrrb_delta,
-                "lrrb_residual": lrrb_residual,
+                "lrc_delta": lrc_delta,
+                "lrc_residual": lrc_residual,
                 "z_lr": z_LR,
                 "z_t": z_t,
                 "t": t,

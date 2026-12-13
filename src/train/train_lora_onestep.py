@@ -25,6 +25,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tola import difftsr_root, load_base, one_step_options  # noqa: E402
 
 
+def load_config(path: Path) -> dict:
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if "lrc" in cfg:
+        return cfg
+
+    # Older training configs used the same LRC options under a different name.
+    sections = [name for name, options in cfg.items()
+                if isinstance(options, dict) and "enabled" in options]
+    if sections:
+        if len(sections) != 1 or not {"latent_channels", "num_rrdb"}.issubset(cfg[sections[0]]):
+            raise ValueError("Cannot identify the correction module. Name its configuration section 'lrc'.")
+        cfg["lrc"] = cfg.pop(sections[0])
+    return cfg
+
+
 def resolve_seed(seed: int | None, resume_path: str | None, device: torch.device) -> int:
     """Share one split and shuffle seed across ranks and resumed runs."""
     if seed is not None:
@@ -172,17 +187,17 @@ def load_difftsr_model(cfg: dict):
             dropout=float(lora_cfg.get("vae_dropout", lora_cfg.get("dropout", 0.0))),
             include_conv=bool(lora_cfg.get("vae_include_conv", True)),
         )
-    lrrb_cfg = cfg.get("lrrb", {}) or {}
-    if bool(lrrb_cfg.get("enabled", False)):
-        model.enable_latent_residual_refiner(
-            latent_channels=int(lrrb_cfg.get("latent_channels", 3)),
-            hidden_channels=int(lrrb_cfg.get("hidden_channels", 32)),
-            growth_channels=int(lrrb_cfg.get("growth_channels", 16)),
-            num_rrdb=int(lrrb_cfg.get("num_rrdb", 1)),
-            block_type=str(lrrb_cfg.get("block_type", "rrdb")),
-            num_plain_blocks=int(lrrb_cfg.get("num_plain_blocks", 11)),
-            residual_scale=float(lrrb_cfg.get("residual_scale", 0.2)),
-            zero_init=bool(lrrb_cfg.get("zero_init", True)),
+    lrc_cfg = cfg.get("lrc", {}) or {}
+    if bool(lrc_cfg.get("enabled", False)):
+        model.enable_lrc(
+            latent_channels=int(lrc_cfg.get("latent_channels", 3)),
+            hidden_channels=int(lrc_cfg.get("hidden_channels", 32)),
+            growth_channels=int(lrc_cfg.get("growth_channels", 16)),
+            num_rrdb=int(lrc_cfg.get("num_rrdb", 1)),
+            block_type=str(lrc_cfg.get("block_type", "rrdb")),
+            num_plain_blocks=int(lrc_cfg.get("num_plain_blocks", 11)),
+            residual_scale=float(lrc_cfg.get("residual_scale", 0.2)),
+            zero_init=bool(lrc_cfg.get("zero_init", True)),
         )
     return model
 
@@ -290,15 +305,15 @@ def save_training_checkpoint(model, optimizer, cfg, metrics, path: Path) -> None
         "rank_vae": getattr(model, "VAE_lora_rank", None),
         "alpha_vae": getattr(model, "VAE_lora_alpha", None),
         "state_dict_VAE": model.VAE_lora_state_dict() if hasattr(model, "VAE_lora_injected_modules") else {},
-        "lrrb_enabled": hasattr(model, "Latent_Residual_Refiner"),
-        "lrrb_block_type": getattr(model, "lrrb_block_type", "rrdb"),
-        "lrrb_latent_channels": getattr(model, "lrrb_latent_channels", None),
-        "lrrb_hidden_channels": getattr(model, "lrrb_hidden_channels", None),
-        "lrrb_growth_channels": getattr(model, "lrrb_growth_channels", None),
-        "lrrb_num_rrdb": getattr(model, "lrrb_num_rrdb", None),
-        "lrrb_num_plain_blocks": getattr(model, "lrrb_num_plain_blocks", None),
-        "lrrb_residual_scale": getattr(model, "lrrb_residual_scale", None),
-        "state_dict_LRRB": model.LRRB_state_dict() if hasattr(model, "Latent_Residual_Refiner") else {},
+        "lrc_enabled": hasattr(model, "lrc"),
+        "lrc_block_type": getattr(model, "lrc_block_type", "rrdb"),
+        "lrc_latent_channels": getattr(model, "lrc_latent_channels", None),
+        "lrc_hidden_channels": getattr(model, "lrc_hidden_channels", None),
+        "lrc_growth_channels": getattr(model, "lrc_growth_channels", None),
+        "lrc_num_rrdb": getattr(model, "lrc_num_rrdb", None),
+        "lrc_num_plain_blocks": getattr(model, "lrc_num_plain_blocks", None),
+        "lrc_residual_scale": getattr(model, "lrc_residual_scale", None),
+        "state_dict_LRC": model.LRC_state_dict() if hasattr(model, "lrc") else {},
         "optimizer": optimizer.state_dict(),
         "cfg": cfg,
         "metrics": metrics,
@@ -370,7 +385,7 @@ def main() -> None:
     source = Path(__file__).resolve().parents[1] / "tola"
     if not all((source / name).is_file() for name in ("dataset.py", "_degradation.py")):
         parser.error("Run python scripts/prepare_degradation.py before training.")
-    cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
+    cfg = load_config(Path(args.config))
     for path in (*cfg["paths"].values(), cfg["data"]["hq_lmdb"], cfg["data"]["index_txt"]):
         if not Path(path).exists():
             parser.error(f"Missing training input: {path}")
@@ -406,13 +421,13 @@ def main() -> None:
         f"first={model.IDM_lora_injected_modules[:8]}",
         flush=True,
     )
-    if hasattr(model, "Latent_Residual_Refiner"):
+    if hasattr(model, "lrc"):
         main_print(
             is_main,
-            f"[lrrb] enabled type={model.lrrb_block_type} rrdb={model.lrrb_num_rrdb} "
-            f"plain_blocks={model.lrrb_num_plain_blocks} hidden={model.lrrb_hidden_channels} "
-            f"latent={model.lrrb_latent_channels} growth={model.lrrb_growth_channels} "
-            f"trainable={model.lrrb_trainable_params / 1e6:.3f}M",
+            f"[lrc] enabled type={model.lrc_block_type} rrdb={model.lrc_num_rrdb} "
+            f"plain_blocks={model.lrc_num_plain_blocks} hidden={model.lrc_hidden_channels} "
+            f"latent={model.lrc_latent_channels} growth={model.lrc_growth_channels} "
+            f"trainable={model.lrc_trainable_params / 1e6:.3f}M",
             flush=True,
         )
 
@@ -702,8 +717,8 @@ def main() -> None:
                 "effective_batch": int(train_cfg["batch_size"]) * world_size * grad_accum,
                 "idm_lora_trainable_m": model.IDM_lora_trainable_params / 1e6,
                 "vae_lora_trainable_m": getattr(model, "VAE_lora_trainable_params", 0) / 1e6,
-                "lrrb_trainable_m": getattr(model, "lrrb_trainable_params", 0) / 1e6,
-                "lrrb_enabled": hasattr(model, "Latent_Residual_Refiner"),
+                "lrc_trainable_m": getattr(model, "lrc_trainable_params", 0) / 1e6,
+                "lrc_enabled": hasattr(model, "lrc"),
                 "total_lora_trainable_m": sum(p.numel() for p in params) / 1e6,
             })
             print(f"[epoch] {metrics}", flush=True)

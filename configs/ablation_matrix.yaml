@@ -1,11 +1,11 @@
-# Each training variant overlays configs/tola_train.yaml. LRRB is the LRC module.
+# Each training variant overlays configs/tola_train.yaml.
 training:
   lrc_only:
     lora: {idm_enabled: false, vae_encoder: false}
   lora_only:
-    lrrb: {enabled: false}
+    lrc: {enabled: false}
   plain_residual:
-    lrrb: {block_type: plain_residual}
+    lrc: {block_type: plain_residual}
   no_mom:
     train: {text_condition_mode: zero}
   direct_tokens:
@@ -19,9 +19,9 @@ training:
   rank_8:
     lora: {rank: 8, alpha: 8, vae_rank: 8, vae_alpha: 8}
   lrc_small:
-    lrrb: {hidden_channels: 16, growth_channels: 8}
+    lrc: {hidden_channels: 16, growth_channels: 8}
   lrc_large:
-    lrrb: {num_rrdb: 2}
+    lrc: {num_rrdb: 2}
   no_l1:
     train: {lambda_l1: 0.0}
   no_lpips:

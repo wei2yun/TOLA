@@ -33,7 +33,7 @@ lora:
   vae_dropout: 0.0
   vae_include_conv: true
 
-lrrb:
+lrc:
   enabled: true
   latent_channels: 3
   hidden_channels: 32

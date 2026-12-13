@@ -197,7 +197,7 @@ def inject_lora_by_name(
 
 
 def mark_only_lora_and_extra_trainable(module: nn.Module, extra_module_names: Iterable[str] = ()) -> None:
-    """Freeze the base network and retain only LoRA/LRRB as trainable state."""
+    """Freeze the base network and retain only LoRA/LRC as trainable state."""
 
     extra = tuple(f"{name}." for name in extra_module_names)
     for name, param in module.named_parameters():
