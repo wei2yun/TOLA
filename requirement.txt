@@ -1,0 +1,24 @@
+# Choose matching CUDA builds of torch and torchvision.
+torch>=2.6
+torchvision>=0.21
+pytorch-lightning>=2.4
+
+# Image processing and data loading
+numpy>=1.24
+scipy>=1.10
+Pillow>=9.1
+opencv-python>=4.8
+lmdb>=1
+
+# DiffTSR, OCR and perceptual loss
+einops>=0.8
+axial-positional-embedding>=0.3
+linear-attention-transformer>=0.19
+zhconv>=1.4
+setuptools<81
+lpips>=0.1.4
+
+# Configuration and progress reporting
+omegaconf>=2.3
+PyYAML>=6
+tqdm>=4.60

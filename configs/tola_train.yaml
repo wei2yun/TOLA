@@ -1,0 +1,91 @@
+seed: null  # Set an integer to repeat the same split and training setup.
+
+paths:
+  difftsr_ckpt: pretrained/DiffTSR.ckpt
+  transocr_ckpt: pretrained/transocr.pth
+
+data:
+  hq_lmdb: datasets/ctr_tsrt_train/hq_lmdb
+  index_txt: datasets/ctr_tsrt_train/selected_hq_images_index.txt
+  image_width: 512
+  image_height: 128
+  max_text_length: 24
+  resize_flag: true
+  degrade_flag: true
+  max_samples: -1
+  max_train_samples: null
+  max_val_samples: null
+  val_ratio: 0.02
+  lq_image_probability: [0.5, 0.5, 0.0]
+  num_workers: 4
+  val_num_workers: 0
+
+lora:
+  idm_enabled: true
+  rank: 4
+  alpha: 4
+  dropout: 0.0
+  include_conv: true
+  train_input_conv: false
+  vae_encoder: true
+  vae_rank: 4
+  vae_alpha: 4
+  vae_dropout: 0.0
+  vae_include_conv: true
+
+lrrb:
+  enabled: true
+  latent_channels: 3
+  hidden_channels: 32
+  growth_channels: 16
+  num_rrdb: 1
+  block_type: rrdb
+  residual_scale: 0.2
+  zero_init: true
+
+train:
+  batch_size: 16
+  val_batch_size: 1
+  grad_accum: 1
+  epochs: 240
+  max_train_steps: 100000
+  resume_from: null
+  resume_optimizer: false
+  checkpointing_steps: 5000
+  lr: 0.00005
+  lr_warmup_steps: 500
+  betas: [0.9, 0.999]
+  weight_decay: 0.01
+  amp: false
+  grad_clip: 1.0
+  start_mode: official_qsample
+  latent_scale_mode: official_infer
+  single_step_t: 999
+  text_source: pred
+  text_condition_mode: mom
+  use_confidence: true
+  confidence_floor: 0.0
+  confidence_gamma: 1.0
+  confidence_threshold: 0.0
+  lambda_l1: 1.0
+  lambda_lpips: 1.0
+  lpips_net: vgg
+  lambda_ocr: 0.02
+  ocr_every: 1
+  transocr_img_h: 32
+  transocr_img_w: 256
+  best_metric: val_lpips
+  best_mode: min
+  best_psnr_floor: 20.0
+  eval_lpips: true
+  eval_max_batches: 64
+  eval_primary_text_source: pred
+  eval_text_sources: [pred, hr]
+  eval_seed: null  # Set an integer to reset PyTorch's RNG for each validation pass.
+  log_every: 25
+  vis_every: 1
+  vis_max_items: 8
+  save_every: 1
+
+output:
+  root: outputs/tola_train
