@@ -6,13 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="#setup">Setup</a> ·
-  <a href="datasets/README.md">Data</a> ·
-  <a href="#training">Training</a> ·
-  <a href="#inference">Inference</a>
+  TOLA restores text images in <strong>one&nbsp;diffusion&nbsp;step</strong> without a transcription.
 </p>
-
-**TOLA restores text images in one diffusion step.** It uses character predictions and their confidence scores to recover text from a low-resolution crop without a transcription.
 
 <p align="center">
   <img src="docs/preview-occupation.svg" width="49%" alt="occupation before and after TOLA restoration">
@@ -21,25 +16,22 @@
 
 ## How it works
 
-1. [TransOCR](src/tola/text_prediction.py) predicts characters and their confidence scores. MoM combines this text information with the image latent.
-2. The [one-step pipeline](src/tola/pipeline.py) runs the [LoRA-adapted](src/tola/lora.py) image diffusion model at `t = 999`.
-3. Latent residual correction (LRC) refines the predicted clean latent before the VAE decodes it.
-
-TOLA loads the backbone from a separate [DiffTSR checkout](https://github.com/YuzheZhang-1999/DiffTSR).
-The training code includes an [OCR loss](src/tola/losses.py). For inference, use a checkpoint from your own training run.
+1. **Read.** TransOCR predicts each character and its confidence score.
+2. **Restore.** MoM combines text and image features for a single diffusion step at `t=999`.
+3. **Refine.** Latent residual correction (LRC) refines the clean latent estimate before VAE decoding.
 
 ## Setup
 
-Use Linux with an NVIDIA GPU, Git and Python 3.10 to 3.12. Run the commands
-from the TOLA repository root. Keep the two repositories side by side.
-If you already have a clean checkout at the revision below, set
-`DIFFTSR_ROOT` to its absolute path.
+Use Linux with an NVIDIA GPU, Git and Python 3.10 to 3.12. Run all commands from the TOLA root.
 
-[requirement.txt](requirement.txt) lists the dependency ranges. If you need
-a specific CUDA build, activate the virtual environment and follow the
-[PyTorch installation guide](https://pytorch.org/get-started/locally/) to install
-a matching pair of PyTorch and torchvision before installing the remaining
-dependencies.
+<details>
+<summary>Existing backbone checkout or custom CUDA build</summary>
+
+If your local checkout is clean and matches the revision below, skip the first three commands and export its absolute path as `DIFFTSR_ROOT`.
+
+For a specific CUDA build, activate the virtual environment and use the [PyTorch installation guide](https://pytorch.org/get-started/locally/) to install matching versions of PyTorch and torchvision before the remaining dependencies.
+
+</details>
 
 ```bash
 git clone https://github.com/YuzheZhang-1999/DiffTSR.git ../DiffTSR
@@ -52,51 +44,42 @@ python -m pip install -r requirement.txt
 python -c "import torch; assert torch.cuda.is_available()"
 ```
 
-Set `DIFFTSR_ROOT` again in each new shell. Both entry points check the
-revision and load the backbone, model configuration, TransOCR and vocabularies
-directly from that checkout. Supply the two base checkpoints locally as
-`pretrained/DiffTSR.ckpt` and `pretrained/transocr.pth`, or update their paths
-in [the training configuration](configs/tola_train.yaml).
+Set `DIFFTSR_ROOT` again in each new shell. Training and inference both verify the backbone revision and load the backbone, model configuration, TransOCR and vocabularies from that checkout.
+
+**Base weights.** Place the two checkpoints at `pretrained/DiffTSR.ckpt` and `pretrained/transocr.pth`, or update their paths in `configs/tola_train.yaml`.
 
 ## Training
 
-Run the [preparation script](scripts/prepare_degradation.py) once before
-training. It builds the data loader and image degradation modules locally,
-adapting them for torchvision, SciPy and the shared character vocabulary.
-The DiffTSR checkout stays unchanged. Inference skips this step.
+Follow the [CTR data guide](datasets/README.md) to prepare the scene LMDB and sample index. The trainer holds out 2% of the selected images for validation by default.
+
+Run this script once before training. It prepares the data loader and degradation modules locally without changing the original checkout. The loader generates low-resolution images during training using Real-ESRGAN and BSRGAN.
 
 ```bash
 python scripts/prepare_degradation.py
 ```
 
-Follow the [CTR data guide](datasets/README.md) to set up the scene LMDB
-and your own sample index. By default, the trainer holds out 2% of the
-selected images for validation. The loader generates low-resolution inputs
-online using Real-ESRGAN and BSRGAN.
-
-The [trainer](src/train/train_lora_onestep.py) fits rank-4 LoRA adapters in the IDM and VAE
-encoder together with the latent residual correction module. The training
-code calls this module `lrrb`. The four-GPU command uses 16 images per GPU.
+Train on four GPUs with 16 images per GPU. The default configuration trains rank-4 LoRA adapters in the image diffusion model and VAE encoder alongside LRC. The loss includes an OCR term.
 
 ```bash
 torchrun --standalone --nproc_per_node=4 src/train/train_lora_onestep.py \
   --config configs/tola_train.yaml
 ```
 
-The trainer saves `last_lora.pt` in `outputs/tola_train/` along with periodic
-checkpoints in `outputs/tola_train/checkpoints/`. To resume, pass a training
-checkpoint with `--resume-from`. Set `train.resume_optimizer` to `true` to
-restore the optimizer state as well.
+<details>
+<summary>Checkpoints and resuming training</summary>
 
-With the default settings, `best_lora.pt` tracks the lowest validation LPIPS
-among checkpoints with PSNR of at least 20 dB. The same threshold applies
-when the trainer reads prior logs or resumes from a checkpoint.
+The trainer saves `last_lora.pt` to `outputs/tola_train/` and periodic checkpoints to `outputs/tola_train/checkpoints/`.
 
-### Training variants
+By default, `best_lora.pt` tracks the lowest validation LPIPS among checkpoints with PSNR of at least 20 dB. The same threshold applies when reading previous logs or resuming training.
 
-The [training variants](configs/ablation_matrix.yaml) override the base
-configuration. Each variant has its own output directory. For example,
-to train the two LoRA branches without LRC, run
+Pass a training checkpoint with `--resume-from`. To restore the optimizer state too, set `train.resume_optimizer` to `true`.
+
+</details>
+
+<details>
+<summary>Training variants and ablations</summary>
+
+Each variant in `configs/ablation_matrix.yaml` overrides the base configuration and writes to a separate output directory. To train both LoRA branches without LRC, run
 
 ```bash
 mkdir -p outputs/configs
@@ -105,20 +88,17 @@ torchrun --standalone --nproc_per_node=4 src/train/train_lora_onestep.py \
   --config outputs/configs/lora_only.yaml
 ```
 
+</details>
+
 ## Inference
 
-Run [directory inference](src/train/infer_lora_onestep_dir.py) with the matching
-configuration and checkpoint. Use separate input and output directories.
+Run `src/train/infer_lora_onestep_dir.py` with your training checkpoint (`--checkpoint`) and its matching configuration (`--config`). Use separate directories for `--lr-dir` and `--out-dir`.
 
-The loader reads single-line PNG, JPEG or BMP crops, resizes them to 512 × 128
-and preserves each filename.
+The loader resizes single-line PNG, JPEG or BMP text images to 512 × 128 by default and preserves the original filenames.
 
 ## Acknowledgments
 
-TOLA builds on [DiffTSR](https://github.com/YuzheZhang-1999/DiffTSR).
-The adapter design draws on [OSEDiff](https://github.com/cswry/OSEDiff).
-We thank their authors and the providers of
-[CTR](https://github.com/FudanVI/benchmarking-chinese-text-recognition).
+TOLA builds on [DiffTSR](https://github.com/YuzheZhang-1999/DiffTSR). The adapter design draws on [OSEDiff](https://github.com/cswry/OSEDiff). We thank both teams and the providers of [CTR](https://github.com/FudanVI/benchmarking-chinese-text-recognition).
 
 ## License
 

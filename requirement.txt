@@ -10,7 +10,7 @@ Pillow>=9.1
 opencv-python>=4.8
 lmdb>=1
 
-# DiffTSR, OCR and perceptual loss
+# Model, OCR and perceptual loss
 einops>=0.8
 axial-positional-embedding>=0.3
 linear-attention-transformer>=0.19
