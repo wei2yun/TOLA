@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="136" height="24" viewBox="0 0 136 24" role="img" aria-labelledby="title">
+  <title id="title">arXiv:2609.29240</title>
+  <rect width="136" height="24" rx="5" fill="#374151"/>
+  <path d="M5 0H50V24H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5Z" fill="#b31b1b"/>
+  <g fill="#fff" font-family="Verdana, Arial, sans-serif" font-size="12" text-anchor="middle">
+    <text x="25" y="16.3" font-weight="bold">arXiv</text>
+    <text x="93" y="16.3">2609.29240</text>
+  </g>
+</svg>

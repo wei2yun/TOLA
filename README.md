@@ -1,12 +1,19 @@
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/title-mobile.png">
-    <img src="docs/title.png" width="100%" alt="TOLA: Text-Aware One-Step Latent Adaptation for Diffusion-Based Text Image Super-Resolution (AAAI 2027)">
+    <img src="docs/title.png" width="100%" alt="TOLA at AAAI 2027">
   </picture>
 </p>
 
 <p align="center">
-  TOLA restores text images in <strong>one&nbsp;diffusion&nbsp;step</strong> without a transcription.
+  <strong>TOLA: Text-Aware One-Step Latent Adaptation for Diffusion-Based Text Image Super-Resolution</strong>
+</p>
+
+<p align="center">
+  <a href="https://arxiv.org/abs/2609.29240"><img align="absmiddle" src="docs/arxiv.svg" alt="arXiv:2609.29240"></a> &nbsp;
+  <a href="#setup">Setup</a> &nbsp; &middot; &nbsp;
+  <a href="#inference">Inference</a> &nbsp; &middot; &nbsp;
+  <a href="#citation">Citation</a>
 </p>
 
 <p align="center">
@@ -15,6 +22,8 @@
 </p>
 
 ## How it works
+
+TOLA restores text images in **one&nbsp;diffusion&nbsp;step** without a transcription.
 
 1. **Read.** TransOCR predicts each character and its confidence score.
 2. **Restore.** MoM combines text and image features for a single diffusion step at `t=999`.
@@ -95,6 +104,18 @@ torchrun --standalone --nproc_per_node=4 src/train/train_lora_onestep.py \
 Run `src/train/infer_lora_onestep_dir.py` with your training checkpoint (`--checkpoint`) and its matching configuration (`--config`). Use separate directories for `--lr-dir` and `--out-dir`.
 
 The loader resizes single-line PNG, JPEG or BMP text images to 512 × 128 by default and preserves the original filenames.
+
+## Citation
+
+```bibtex
+@inproceedings{xu2027tola,
+  title     = {{TOLA}: Text-Aware One-Step Latent Adaptation for
+               Diffusion-Based Text Image Super-Resolution},
+  author    = {Xu, Yike and Shi, Yue and Guo, Yong and Cao, Jiezhang},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027}
+}
+```
 
 ## Acknowledgments
 
